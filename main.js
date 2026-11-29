@@ -63,12 +63,12 @@
         '<span class="pc-new">מיתוג חדש</span><div style="height:300px;width:100%;display:flex;align-items:center;justify-content:center"><img src="' + I + 'pack-' + p.id + '.webp" alt="אריזת ' + p.name + '" loading="lazy" style="max-width:100%;max-height:300px;width:auto;height:auto;filter:drop-shadow(0 16px 18px rgba(15,50,51,.28))"></div>' +
         (p.back ? '<button type="button" class="flip" aria-pressed="false" style="min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid #005251;background:transparent;color:#005251;font-weight:700;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;gap:8px">' + flipIcon + '<span>הפכו את האריזה</span></button>' : '') +
         (p.isNew ? '<span style="min-height:44px;display:inline-flex;align-items:center;font-family:Hibuk,cursive;font-size:24px;color:#B4532F">חדש בסדרה!</span>' : '') +
-        '<h3 style="margin:4px 0 0;font-weight:700;font-size:30px;line-height:1"><a href="product-' + p.id + '.html">' + p.name + '</a></h3>' +
+        '<h3 style="margin:4px 0 0;font-weight:700;font-size:30px;line-height:1"><a href="product-' + p.id + '">' + p.name + '</a></h3>' +
         '<span style="background:' + p.color + ';color:#023F3E;font-weight:700;font-size:17px;padding:2px 16px;border-radius:6px">' + p.tag + '</span>' +
         '<span style="font-family:Hibuk,cursive;font-size:24px;color:#00877B">' + p.fill + '</span>' +
         '<span style="font-size:15px;color:#2D5653">' + p.specs + '</span>' +
-        (p.recipeLabel ? '<a href="recipes.html#' + p.id + '" style="color:#023F3E;font-weight:700;font-size:16px;text-decoration:underline;text-underline-offset:5px">' + p.recipeLabel + '</a>' : '') +
-        '<a class="more" href="product-' + p.id + '.html">לפרטי המוצר ←</a>' +
+        (p.recipeLabel ? '<a href="recipes#' + p.id + '" style="color:#023F3E;font-weight:700;font-size:16px;text-decoration:underline;text-underline-offset:5px">' + p.recipeLabel + '</a>' : '') +
+        '<a class="more" href="product-' + p.id + '">לפרטי המוצר ←</a>' +
         '</article>';
     }).join('');
   };
@@ -213,7 +213,7 @@
   };
   var banner = document.createElement('div');
   banner.className = 'ck-banner'; banner.setAttribute('role', 'region'); banner.setAttribute('aria-label', 'הודעה על שימוש בעוגיות');
-  banner.innerHTML = '<div class="ck-in"><div class="ck-txt"><b>האתר שלנו משתמש בעוגיות 🍪</b><p>אנו משתמשים בעוגיות הכרחיות לתפעול האתר, ובאישורכם גם בעוגיות סטטיסטיקה ושיווק (כגון פיקסל של Meta) כדי לשפר את האתר ולהציג לכם תוכן רלוונטי. <a href="privacy.html">למדיניות הפרטיות</a></p></div>' +
+  banner.innerHTML = '<div class="ck-in"><div class="ck-txt"><b>האתר שלנו משתמש בעוגיות 🍪</b><p>אנו משתמשים בעוגיות הכרחיות לתפעול האתר, ובאישורכם גם בעוגיות סטטיסטיקה ושיווק (כגון פיקסל של Meta) כדי לשפר את האתר ולהציג לכם תוכן רלוונטי. <a href="privacy">למדיניות הפרטיות</a></p></div>' +
     '<div class="ck-btns"><button type="button" class="ck-all">אישור כל העוגיות</button><button type="button" class="ck-min">רק הכרחיות</button><button type="button" class="ck-set">הגדרות</button></div></div>';
   var modal = document.createElement('div');
   modal.className = 'ck-modal'; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'ck-title');
@@ -222,7 +222,7 @@
     '<label class="ck-row"><span><b>סטטיסטיקה</b><small>מדידה אנונימית של השימוש באתר כדי לשפר אותו.</small></span><input type="checkbox" class="ck-an"></label>' +
     '<label class="ck-row"><span><b>שיווק</b><small>פיקסלים של Meta ורשתות פרסום, למדידת קמפיינים ולהצגת מודעות רלוונטיות.</small></span><input type="checkbox" class="ck-mk"></label>' +
     '<div class="ck-btns"><button type="button" class="ck-save">שמירת הבחירה</button><button type="button" class="ck-all">אישור הכל</button></div>' +
-    '<a href="privacy.html">למדיניות הפרטיות המלאה</a></div>';
+    '<a href="privacy">למדיניות הפרטיות המלאה</a></div>';
   document.body.appendChild(banner); document.body.appendChild(modal);
   var openSettings = function () {
     modal.querySelector('.ck-an').checked = !!(consent && consent.analytics);
@@ -294,7 +294,7 @@
     panel.className = 'a11y-panel'; panel.id = 'a11y-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'תפריט נגישות');
     panel.innerHTML = '<h2>תפריט נגישות <button type="button" class="x" aria-label="סגירת תפריט הנגישות">×</button></h2>' +
       OPTS.map(function (o) { return '<button type="button" class="opt" data-c="' + o[0] + '" aria-pressed="' + root.classList.contains(o[0]) + '">' + o[1] + '</button>'; }).join('') +
-      '<button type="button" class="opt reset" style="justify-content:center">איפוס הגדרות</button><a href="accessibility.html">הצהרת נגישות</a>';
+      '<button type="button" class="opt reset" style="justify-content:center">איפוס הגדרות</button><a href="accessibility">הצהרת נגישות</a>';
     var fab = document.createElement('button');
     fab.type = 'button'; fab.className = 'a11y-fab'; fab.setAttribute('aria-label', 'פתיחת תפריט נגישות'); fab.setAttribute('aria-controls', 'a11y-panel');
     fab.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M19 8.5c-2 .6-4.4 1-7 1s-5-.4-7-1l-.5 1.9c1.7.5 3.6.9 5.5 1v3.1l-2 6.9 1.9.6 2.1-6.4 2.1 6.4 1.9-.6-2-6.9v-3.1c1.9-.1 3.8-.5 5.5-1z"/></svg>';
