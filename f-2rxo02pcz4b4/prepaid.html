@@ -15,10 +15,10 @@
 @font-face{font-family:Reiss;src:url(/reiss-reg.woff2) format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:Reiss;src:url(/reiss-bold.woff2) format("woff2");font-weight:700;font-display:swap}
 @font-face{font-family:Hibuk;src:url(/hibuk.woff2) format("woff2");font-display:swap}
-:root{color-scheme:light;--g9:#0f3233;--g8:#143f40;--c50:#fdfcd8;--c100:#fbf8e4;--c200:#f2edd3;--c300:#dcd6b4;--line:#cfc8a4;--sal:#f59c7c;--mut:#3c5a58;--err:#a8371c}
-*{box-sizing:border-box;min-width:0}
+:root{color-scheme:light;--g9:#0f3233;--g8:#005251;--c50:#fdfcd8;--c100:#fbf8e4;--c200:#f2edd3;--c300:#dcd6b4;--line:#cfc8a4;--sal:#f59c7c;--mut:#3c5a58;--err:#a8371c}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--c100);color:var(--g9);font:17px/1.55 Reiss,Arial,sans-serif;overflow-x:clip}
-.top{background:var(--g8) url(/texture.jpg) center/cover;background-blend-mode:multiply;color:var(--c50);padding:28px max(5vw,16px) 30px}
+.top{background:var(--g8) url(/texture.jpg) center/cover;background-blend-mode:soft-light;color:var(--c50);padding:28px max(5vw,16px) 30px}
 .wrap{max-width:820px;margin:0 auto}
 .hrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 28px}
 .brand{display:flex;align-items:center;gap:14px}.brand .logo{height:72px;width:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}.brand .seal{height:44px;width:auto}
@@ -62,13 +62,13 @@ textarea.in{height:80px;resize:vertical}
 .btn.o{background:transparent;border:1.5px solid var(--g8);color:var(--g8);min-height:44px;font-size:15px;padding:8px 16px}
 .btn.wa{background:#25d366;color:#0b3b24}.btn[disabled]{opacity:.6;cursor:wait}
 .link{background:none;border:0;color:var(--err);font:inherit;font-size:14px;cursor:pointer;text-decoration:underline;min-height:44px}
-.finish{background:var(--g8) url(/texture.jpg) center/cover;background-blend-mode:multiply;color:var(--c50);border:0}
+.finish{background:var(--g8) url(/texture.jpg) center/cover;background-blend-mode:soft-light;color:var(--c50);border:0}
 .finish .hint{color:#cfd8c6}.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
 .msg{margin-top:14px;padding:12px 14px;border-radius:8px;background:var(--c50);color:var(--g9);font-size:15px}
 .msg:empty{display:none}#toast{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(92vw,520px);z-index:20;background:#fdfcd8;color:#0f3233;border:2px solid #a8371c;border-radius:10px;padding:12px 16px;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.25)}#toast ul{margin:6px 0 0;padding-inline-start:20px}.btn.off{opacity:.55}.sig .ph[hidden]{display:none}#shot{position:fixed;inset:0;z-index:30;background:rgba(15,50,51,.75);overflow:auto;padding:16px}#shot[hidden]{display:none}.shotin{max-width:640px;margin:0 auto;background:#fbf8e4;border-radius:12px;padding:18px}.shotin img{width:100%;display:block;margin:0 0 10px;border:1px solid #dcd6b4;-webkit-touch-callout:default}.msg ul{margin:6px 0 0;padding-inline-start:20px}
 #pdf{position:fixed;left:-12000px;top:0;width:794px;background:#fff;color:#0f3233;font-family:Reiss,Arial,sans-serif}
 #pdf .pb{padding:14px 34px;background:#fff}
-#pdf .ph1{background:#143f40;color:#fdfcd8;padding:22px 34px;display:flex;align-items:center;justify-content:space-between}
+#pdf .ph1{background:#005251;color:#fdfcd8;padding:22px 34px;display:flex;align-items:center;justify-content:space-between}
 #pdf h3{margin:0 0 8px;font-size:17px;display:flex;align-items:center;gap:8px;border-bottom:2px solid #0f3233;padding-bottom:5px}
 #pdf .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 22px;font-size:12.5px}
 #pdf .kv div{display:flex;gap:6px;border-bottom:1px solid #e7e1c4;padding:3px 0}#pdf .kv b{flex:none;color:#3c5a58;font-weight:700}
@@ -148,7 +148,7 @@ function render(){
  const vis=SEC.filter(s=>!s.cond||s.cond());
  $('#steps').innerHTML=vis.map(s=>`<a href="#${s.id}">${s.n}. ${s.t}</a>`).join('')+'<a href="#finish">שליחה</a>';
  $('#form').innerHTML=vis.map(s=>`<section class="card" id="${s.id}"><h2><span class="n">${s.n}</span>${s.t}</h2>${s.lead?`<p style="margin:0 0 14px;font-size:15.5px">${s.lead}</p>`:''}${custom(s)}${s.f?`<div class="grid">${s.f.map(field).join('')}</div>`:''}${s.note?`<p class="note">${s.note}</p>`:''}</section>`).join('')+
- `<section class="card finish" id="finish"><h2><span class="n">✓</span>סיום ושליחה</h2><p class="hint" style="margin:0"><b style="color:#fdfcd8">שלב 1:</b> לוחצים ״הכנת הטופס החתום״.<br><b style="color:#fdfcd8">שלב 2:</b> לוחצים ״שליחה בוואטסאפ״, בוחרים וואטסאפ ואת השיחה עם קובה אליהו (050-976-6643), ושולחים. את המסמכים שולחים באותה שיחה.</p><div class="acts"><button type="button" class="btn" id="mk">1. הכנת הטופס החתום</button><button type="button" class="btn wa" id="share" hidden>2. שליחה בוואטסאפ</button><a class="btn wa" id="wafb" hidden target="_blank" rel="noopener">2. פתיחת וואטסאפ</a><button type="button" class="btn o" id="reset" style="border-color:#cfd8c6;color:#fdfcd8">ניקוי הטופס</button></div><div class="msg" id="msg" role="status" aria-live="polite"></div></section>`;
+ `<section class="card finish" id="finish"><h2><span class="n">✓</span>סיום ושליחה</h2><p class="hint" style="margin:0"><b style="color:#fdfcd8">שלב 1:</b> לוחצים ״הכנת הטופס החתום״.<br><b style="color:#fdfcd8">שלב 2:</b> שולחים לנו את הטופס: ״שליחה בוואטסאפ״ (בוחרים וואטסאפ ואת השיחה עם קובה אליהו, 050-976-6643) או ״שליחה למייל״ – הטופס נשלח אלינו מיד, בלחיצה אחת.</p><div class="acts"><button type="button" class="btn" id="mk">1. הכנת הטופס החתום</button><button type="button" class="btn wa" id="share" hidden>2. שליחה בוואטסאפ</button><button type="button" class="btn" id="mail" hidden style="background:#fdfcd8">2. שליחה למייל</button><button type="button" class="btn o" id="reset" style="border-color:#cfd8c6;color:#fdfcd8">ניקוי הטופס</button></div><div class="msg" id="msg" role="status" aria-live="polite"></div></section>`;
  initSigs();updateWa()}
 function initSigs(){
  document.querySelectorAll('canvas[data-sig]').forEach(cv=>{
@@ -196,7 +196,7 @@ function onEdit(e){
   if(t==='checks'){const a=new Set(S[k]||[]);el.checked?a.add(el.value):a.delete(el.value);S[k]=[...a]}
   else if(t==='check')S[k]=el.checked;else S[k]=el.value;
   if(k==='payTerms'){save();render();document.getElementById('w-payTerms')?.scrollIntoView({block:'center'});return}}
- save();updateWa();if(FILE){FILE=null;const sh=$('#share'),fb=$('#wafb');if(sh)sh.hidden=true;if(fb)fb.hidden=true}}
+ save();updateWa();if(FILE){FILE=null;const sh=$('#share'),ml=$('#mail');if(sh)sh.hidden=true;if(ml)ml.hidden=true}}
 form.addEventListener('input',onEdit);form.addEventListener('change',e=>{if(e.target.type==='radio'||e.target.type==='checkbox')onEdit(e)});
 form.addEventListener('click',e=>{
  const c=e.target.closest('[data-clear]');if(c){const k=c.dataset.clear;delete SIG[k];const cv=document.querySelector(`canvas[data-sig="${k}"]`);cv.getContext('2d').clearRect(0,0,cv.width,cv.height);cv.nextElementSibling.hidden=false;updateWa();return}
@@ -204,6 +204,7 @@ form.addEventListener('click',e=>{
  const rb=e.target.closest('[data-rmb]');if(rb){S.branches.splice(+rb.dataset.rmb,1);save();render();return}
  if(e.target.id==='mk'){make();return}
  if(e.target.id==='share'){sharePdf();return}
+ if(e.target.id==='mail'){sendMail();return}
  const wa=e.target.closest('#wa');if(wa){if(wa.classList.contains('off')){e.preventDefault();showMissing(validate());return}$('#msg').textContent='וואטסאפ נפתח עם פרטי הטופס – שלחו את ההודעה, ואז צרפו לאותה שיחה את תמונות הטופס החתום (סמל האטב ← ״גלריה״).';return}
  if(e.target.id==='reset'){const m=$('#msg');if(m.dataset.confirm){S={branches:[{}],c:{}};for(const k in SIG)delete SIG[k];try{localStorage.removeItem(KEY)}catch(_){}render();return}
   m.dataset.confirm=1;m.textContent='לחצו שוב על ״ניקוי הטופס״ כדי למחוק את כל מה שמילאתם.'}});
@@ -267,15 +268,20 @@ async function make(){
   const ps=await pages();const pdf=new window.jspdf.jsPDF({unit:'pt',format:'a4'});
   ps.forEach((p,i)=>{if(i)pdf.addPage();pdf.addImage(p.toDataURL('image/jpeg',0.88),'JPEG',0,0,595.28,841.89)});
   BLOB=pdf.output('blob');FILE=new File([BLOB],fname,{type:'application/pdf'});
-  const sh=$('#share'),fb=$('#wafb');
-  if(navigator.canShare&&navigator.canShare({files:[FILE]})){sh.hidden=false;fb.hidden=true;
-   m.textContent='הטופס החתום מוכן. לחצו ״2. שליחה בוואטסאפ״, בחרו וואטסאפ ואת השיחה עם קובה אליהו.'}
-  else{const u=URL.createObjectURL(BLOB),a=document.createElement('a');a.href=u;a.download=fname;document.body.appendChild(a);a.click();a.remove();
-   fb.href='https://wa.me/972509766643?text='+encodeURIComponent(summary());fb.hidden=false;sh.hidden=true;
-   m.textContent='הקובץ ירד למחשב (תיקיית ההורדות). לחצו ״2. פתיחת וואטסאפ״, שלחו את ההודעה וצרפו את קובץ ה-PDF לשיחה.'}
-  sh.scrollIntoView({block:'center'});
+  const sh=$('#share'),ml=$('#mail');
+  sh.hidden=!(navigator.canShare&&navigator.canShare({files:[FILE]}));ml.hidden=false;
+  m.textContent=sh.hidden?'הטופס החתום מוכן. לחצו ״2. שליחה למייל״ והוא יגיע אלינו מיד.':'הטופס החתום מוכן. שלחו אותו בוואטסאפ או למייל – לבחירתכם.';
+  ml.scrollIntoView({block:'center'});
  }catch(err){m.textContent='משהו השתבש ביצירת הטופס. נסו שוב, ואם זה חוזר – כתבו לנו בוואטסאפ 050-976-6643.'}
  finally{btn.disabled=false}}
+async function sendMail(){
+ const m=$('#msg'),b=$('#mail');if(!FILE)return;b.disabled=true;m.textContent='שולחים את הטופס…';
+ try{const fd=new FormData();fd.append('pdf',FILE,FILE.name);fd.append('name',S.legalName||'');fd.append('route','תשלום מראש');fd.append('email',S.email||'');fd.append('summary',summary());fd.append('website','');
+  const r=await fetch('/client-form',{method:'POST',body:fd});const j=await r.json().catch(()=>({}));
+  if(r.ok&&j.ok){m.textContent=j.attached===false?'הפרטים נשלחו אלינו במייל. כדי שתהיה לנו גם החתימה, שלחו בבקשה את הטופס גם בוואטסאפ.':'תודה! הטופס החתום נשלח אלינו במייל. אפשר לשלוח את המסמכים בוואטסאפ 050-976-6643, ובסוף ללחוץ ״ניקוי הטופס״.'}
+  else throw new Error()}
+ catch(e){m.textContent='השליחה למייל לא הצליחה. נסו שוב, או שלחו את הטופס בוואטסאפ 050-976-6643.'}
+ finally{b.disabled=false}}
 async function sharePdf(){
  const m=$('#msg');if(!FILE)return;
  try{await navigator.share({files:[FILE],title:'טופס פתיחת לקוח – קובה אליהו',text:`טופס פתיחת לקוח – ${S.legalName||''}`});
