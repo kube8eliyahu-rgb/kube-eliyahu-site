@@ -171,8 +171,18 @@
   /* ---------- COOKIES CONSENT + PIXELS ---------- */
   var CKEY = 'kube-consent-v1', consent = null, loaded = {};
   try { consent = JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch (e) {}
-  var track = function (ev) {
-    try { if (window.fbq) fbq('track', ev); } catch (e) {}
+  /* Meta pixel helpers: standard + custom events (fire only after marketing consent) */
+  var fbEv = function (name, params, custom) { try { if (window.fbq && loaded.fb) fbq(custom ? 'trackCustom' : 'track', name, params || {}); } catch (e) {} };
+  var digits = function (v) { v = String(v || '').replace(/\D/g, ''); if (v.charAt(0) === '0') v = '972' + v.slice(1); return v; };
+  var track = function (ev, data) {
+    try {
+      if (window.fbq && loaded.fb && data) {
+        var ud = {}, ph = digits(data['טלפון']), em = String(data['אימייל'] || '').trim().toLowerCase(), nm = String(data['שם מלא'] || data['שם איש הקשר'] || '').trim().split(/\s+/), ct = String(data['עיר / אזור'] || '').trim();
+        if (ph) ud.ph = ph; if (em) ud.em = em; if (nm[0]) ud.fn = nm[0]; if (nm.length > 1) ud.ln = nm.slice(1).join(' '); if (ct) ud.ct = ct; ud.country = 'il';
+        fbq('init', S.metaPixelId, ud);
+      }
+    } catch (e) {}
+    try { if (window.fbq) fbq('track', ev, ev === 'Lead' ? { content_name: (data && data['סוג העסק']) || 'business_quote', content_category: 'business' } : { content_name: (data && data['נושא הפנייה']) || 'contact_form' }); } catch (e) {}
     try { if (window.gtag) gtag('event', ev === 'Lead' ? 'generate_lead' : 'contact'); } catch (e) {}
     try { if (window.ttq) ttq.track(ev === 'Lead' ? 'SubmitForm' : 'Contact'); } catch (e) {}
   };
@@ -181,16 +191,37 @@
     var a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
     var h = a.getAttribute('href') || '', net = a.getAttribute('data-net') ||
       (/wa\.me|whatsapp/i.test(h) ? 'whatsapp' : /instagram\.com/i.test(h) ? 'instagram' : /tiktok\.com/i.test(h) ? 'tiktok' : /facebook\.com/i.test(h) ? 'facebook' : /^tel:/i.test(h) ? 'phone' : /^mailto:/i.test(h) ? 'email' : '');
+    if (/google\.com\/maps|waze\.com|maps\.app\.goo/i.test(h)) { fbEv('FindLocation', { content_name: (a.getAttribute('aria-label') || '').replace('ניווט אל ', '').slice(0, 80), content_category: 'store_navigation' }); return; }
+    if (/\.pdf(\?|$)/i.test(h)) { fbEv('CatalogDownload', { content_name: h.split('/').pop() }, true); fbEv('ViewContent', { content_name: 'catalog_pdf', content_category: 'business', content_type: 'product_group' }); return; }
+    if (/quote-form/.test(h)) { fbEv('QuoteClick', { page: location.pathname }, true); return; }
     if (!net) return;
     try { if (window.gtag) gtag('event', 'social_click', { platform: net, link_url: h.slice(0, 100), transport_type: 'beacon' }); } catch (err) {}
-    try { if (window.fbq) fbq('trackCustom', 'SocialClick', { platform: net }); } catch (err) {}
+    fbEv('SocialClick', { platform: net }, true);
+    if (net === 'whatsapp' || net === 'phone' || net === 'email') fbEv('Contact', { content_name: net, content_category: /business|catalog/.test(location.pathname) ? 'business' : 'consumer' });
   }, true);
+  /* page-level Meta events: product views, catalog/business/recipes interest, store finder, engagement */
+  var pageEvents = function () {
+    var p = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/index';
+    var h1 = document.querySelector('h1'), title = h1 ? h1.textContent.trim().slice(0, 80) : document.title;
+    var m = p.match(/product-([\w-]+)$/);
+    if (m) fbEv('ViewContent', { content_name: title, content_ids: [m[1]], content_type: 'product', content_category: /cigar|arancini|nabulsia/.test(m[1]) ? 'לטיגון' : 'למרק' });
+    else if (/catalog$/.test(p)) fbEv('ViewContent', { content_name: 'הקטלוג העסקי', content_type: 'product_group', content_category: 'business' });
+    else if (/business$/.test(p)) fbEv('ViewContent', { content_name: 'עמוד לעסקים', content_category: 'business' });
+    else if (/products$/.test(p)) fbEv('ViewContent', { content_name: 'כל המוצרים', content_type: 'product_group', content_category: 'consumer' });
+    else if (/recipes$/.test(p)) fbEv('ViewContent', { content_name: 'המתכונים של סבתא', content_category: 'recipes' });
+    else if (/where$/.test(p)) fbEv('FindLocation', { content_name: 'where_page', content_category: 'store_locator' });
+    var sq = document.getElementById('store-q');
+    if (sq) { var tmr, last = ''; sq.addEventListener('input', function () { clearTimeout(tmr); tmr = setTimeout(function () { var q = sq.value.trim(); if (q.length > 1 && q !== last) { last = q; fbEv('Search', { search_string: q, content_category: 'store_locator' }); } }, 1500); }); }
+    var s75 = false; window.addEventListener('scroll', function () { if (s75) return; var d = document.documentElement; if ((window.scrollY + window.innerHeight) / d.scrollHeight >= 0.75) { s75 = true; fbEv('Scroll75', { page: p }, true); } }, { passive: true });
+    var shown = 0, eng = false, iv = setInterval(function () { if (document.visibilityState === 'visible') shown++; if (shown >= 45 && !eng) { eng = true; clearInterval(iv); fbEv('EngagedVisit', { page: p, seconds: 45 }, true); } }, 1000);
+  };
   var loadTrackers = function () {
     if (!consent) return;
     if (consent.marketing && S.metaPixelId && !loaded.fb) {
       loaded.fb = 1;
       !function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); }; if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0; t.src = v; s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s); }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
       fbq('init', S.metaPixelId); fbq('track', 'PageView');
+      pageEvents();
     }
     if (consent.analytics && S.ga4Id && !loaded.ga) {
       loaded.ga = 1;
@@ -264,7 +295,7 @@
       fetch('https://formsubmit.co/ajax/' + (S.formEmail || S.email), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(data) })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (res) {
-          if (res.ok && String(res.j.success) === 'true') { form.reset(); say('תודה! הפנייה התקבלה ונחזור אליכם בהקדם.', true); track(form.id === 'quote-form' ? 'Lead' : 'Contact'); }
+          if (res.ok && String(res.j.success) === 'true') { form.reset(); say('תודה! הפנייה התקבלה ונחזור אליכם בהקדם.', true); track(form.id === 'quote-form' ? 'Lead' : 'Contact', data); }
           else if (/activat/i.test(res.j.message || '')) { say('הטופס ממתין להפעלה חד-פעמית. בינתיים אפשר להתקשר: 02-509-2863', false); }
           else { say('משהו השתבש בשליחה. אפשר לנסות שוב או להתקשר: 02-509-2863', false); }
         })
