@@ -173,6 +173,15 @@
   try { consent = JSON.parse(localStorage.getItem(CKEY) || 'null'); } catch (e) {}
   /* Meta pixel helpers: standard + custom events (fire only after marketing consent) */
   var fbEv = function (name, params, custom) { try { if (window.fbq && loaded.fb) fbq(custom ? 'trackCustom' : 'track', name, params || {}); } catch (e) {} };
+  /* Google Ads conversions (form / whatsapp / phone): fire only after marketing consent */
+  var adsConv = function (kind) { try { var c = (S.googleAdsConversions || {})[kind]; if (c && window.gtag && loaded.gads) gtag('event', 'conversion', { send_to: S.googleAdsId + '/' + c, value: 1.0, currency: 'ILS', transport_type: 'beacon' }); } catch (e) {} };
+  /* one shared gtag.js for Analytics + Google Ads */
+  var initGtag = function (id) {
+    if (window.gtag) return;
+    var g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + id; document.head.appendChild(g);
+    window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
+    gtag('js', new Date());
+  };
   var digits = function (v) { v = String(v || '').replace(/\D/g, ''); if (v.charAt(0) === '0') v = '972' + v.slice(1); return v; };
   var track = function (ev, data) {
     try {
@@ -184,6 +193,7 @@
     } catch (e) {}
     try { if (window.fbq) fbq('track', ev, ev === 'Lead' ? { content_name: (data && data['סוג העסק']) || 'business_quote', content_category: 'business' } : { content_name: (data && data['נושא הפנייה']) || 'contact_form' }); } catch (e) {}
     try { if (window.gtag) gtag('event', ev === 'Lead' ? 'generate_lead' : 'contact'); } catch (e) {}
+    adsConv('form');
     try { if (window.ttq) ttq.track(ev === 'Lead' ? 'SubmitForm' : 'Contact'); } catch (e) {}
   };
   /* clicks out to each platform: GA4 event "social_click" (platform = whatsapp/instagram/tiktok/facebook/phone/email) */
@@ -197,6 +207,7 @@
     if (!net) return;
     try { if (window.gtag) gtag('event', 'social_click', { platform: net, link_url: h.slice(0, 100), transport_type: 'beacon' }); } catch (err) {}
     fbEv('SocialClick', { platform: net }, true);
+    if (net === 'whatsapp' || net === 'phone') adsConv(net);
     if (net === 'whatsapp' || net === 'phone' || net === 'email') fbEv('Contact', { content_name: net, content_category: /business|catalog/.test(location.pathname) ? 'business' : 'consumer' });
   }, true);
   /* page-level Meta events: product views, catalog/business/recipes interest, store finder, engagement */
@@ -225,9 +236,13 @@
     }
     if (consent.analytics && S.ga4Id && !loaded.ga) {
       loaded.ga = 1;
-      var g = document.createElement('script'); g.async = true; g.src = 'https://www.googletagmanager.com/gtag/js?id=' + S.ga4Id; document.head.appendChild(g);
-      window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); };
-      gtag('js', new Date()); gtag('config', S.ga4Id, { anonymize_ip: true });
+      initGtag(S.ga4Id);
+      gtag('config', S.ga4Id, { anonymize_ip: true });
+    }
+    if (consent.marketing && S.googleAdsId && !loaded.gads) {
+      loaded.gads = 1;
+      initGtag(S.googleAdsId);
+      gtag('config', S.googleAdsId);
     }
     if (consent.marketing && S.tiktokPixelId && !loaded.tt) {
       loaded.tt = 1;
@@ -244,14 +259,14 @@
   };
   var banner = document.createElement('div');
   banner.className = 'ck-banner'; banner.setAttribute('role', 'region'); banner.setAttribute('aria-label', 'הודעה על שימוש בעוגיות');
-  banner.innerHTML = '<div class="ck-in"><div class="ck-txt"><b>האתר שלנו משתמש בעוגיות 🍪</b><p>אנו משתמשים בעוגיות הכרחיות לתפעול האתר, ובאישורכם גם בעוגיות סטטיסטיקה ושיווק (כגון פיקסל של Meta) כדי לשפר את האתר ולהציג לכם תוכן רלוונטי. <a href="privacy">למדיניות הפרטיות</a></p></div>' +
+  banner.innerHTML = '<div class="ck-in"><div class="ck-txt"><b>האתר שלנו משתמש בעוגיות 🍪</b><p>אנו משתמשים בעוגיות הכרחיות לתפעול האתר, ובאישורכם גם בעוגיות סטטיסטיקה ושיווק (כגון של Meta ו־Google) כדי לשפר את האתר ולהציג לכם תוכן רלוונטי. <a href="privacy">למדיניות הפרטיות</a></p></div>' +
     '<div class="ck-btns"><button type="button" class="ck-all">אישור כל העוגיות</button><button type="button" class="ck-min">רק הכרחיות</button><button type="button" class="ck-set">הגדרות</button></div></div>';
   var modal = document.createElement('div');
   modal.className = 'ck-modal'; modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'ck-title');
   modal.innerHTML = '<div class="ck-box"><h2 id="ck-title">הגדרות עוגיות</h2>' +
     '<label class="ck-row"><span><b>הכרחיות</b><small>שמירת הבחירות שלכם והגדרות הנגישות. תמיד פעילות.</small></span><input type="checkbox" checked disabled></label>' +
     '<label class="ck-row"><span><b>סטטיסטיקה</b><small>מדידה אנונימית של השימוש באתר כדי לשפר אותו.</small></span><input type="checkbox" class="ck-an"></label>' +
-    '<label class="ck-row"><span><b>שיווק</b><small>פיקסלים של Meta ורשתות פרסום, למדידת קמפיינים ולהצגת מודעות רלוונטיות.</small></span><input type="checkbox" class="ck-mk"></label>' +
+    '<label class="ck-row"><span><b>שיווק</b><small>פיקסלים של Meta, של Google Ads ורשתות פרסום, למדידת קמפיינים ולהצגת מודעות רלוונטיות.</small></span><input type="checkbox" class="ck-mk"></label>' +
     '<div class="ck-btns"><button type="button" class="ck-save">שמירת הבחירה</button><button type="button" class="ck-all">אישור הכל</button></div>' +
     '<a href="privacy">למדיניות הפרטיות המלאה</a></div>';
   document.body.appendChild(banner); document.body.appendChild(modal);

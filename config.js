@@ -16,6 +16,12 @@ window.SITE = {
   // כלי מדידה ושיווק – נטענים רק אחרי שהגולש אישר עוגיות
   metaPixelId: '1464062874443059',      // מזהה הפיקסל של Meta (פייסבוק/אינסטגרם) – מספרים בלבד
   ga4Id: 'G-NGT9Z9JWJX',          // Google Analytics 4, בפורמט G-XXXXXXX (לא חובה)
+  googleAdsId: 'AW-10874825622',  // תג Google Ads – נטען רק אחרי אישור עוגיות שיווק
+  googleAdsConversions: {         // פעולות ההמרה בחשבון Google Ads
+    form: 'uWvnCOiisc4dEJbXwsEo',     // טופס מהאתר (הצעת מחיר / צור קשר)
+    whatsapp: 'S9SPCOuisc4dEJbXwsEo', // לחיצה על וואטסאפ באתר
+    phone: '0KK0CO6isc4dEJbXwsEo'     // לחיצה על טלפון באתר
+  },
   tiktokPixelId: '',    // פיקסל טיקטוק (לא חובה)
 
   // רשתות חברתיות (משאירים ריק כדי להסתיר כפתור)
