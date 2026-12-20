@@ -34,6 +34,12 @@ Kube Eliyahu is an Israeli producer of kubbeh (kibbeh) dumplings for soup and fo
 - [דף הבית](https://kubeeliyahu.com/)
 - [כל המוצרים](https://kubeeliyahu.com/products)
 - [מתכונים למרק קובה ולרטבים](https://kubeeliyahu.com/recipes): מרק לקובה עוף, מרק חמוסטה, מרק סלק, מרק במיה, טחינה ירוקה, איולי
+- [קובה סלק: מתכון למרק קובה אדום](https://kubeeliyahu.com/kube-selek)
+- [קובה חמוסטה: מתכון למרק חמוסטה](https://kubeeliyahu.com/kube-hamusta)
+- [קובה במיה: מתכון](https://kubeeliyahu.com/kube-bamia)
+- [קובה צהובה: מתכון למרק קובה צהוב](https://kubeeliyahu.com/kube-tzehuba)
+- [קובה קפואה: איך בוחרים, מכינים וקונים](https://kubeeliyahu.com/kube-kfua)
+- [סוגי קובה: המדריך](https://kubeeliyahu.com/sugei-kube)
 - [איפה קונים](https://kubeeliyahu.com/where)
 - [הסיפור של סבתא אסנת](https://kubeeliyahu.com/story)
 - [שאלות נפוצות על קובה](https://kubeeliyahu.com/faq)
