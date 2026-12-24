@@ -234,6 +234,10 @@ function makeCtx(env, stores) {
       if (cur) parts.push(cur);
       for (const t of parts.slice(0, 4)) await graph('POST', `${env.PAGE_ID}/messages`, { recipient: { id: recipientId }, messaging_type: 'RESPONSE', message: { text: t.slice(0, 990) } });
     },
+    postText: async id => {
+      if (!id) return '';
+      try { const j = await (await fetch(`${G}/${id}?fields=message&access_token=${encodeURIComponent(String(env.PAGE_ACCESS_TOKEN || '').trim())}`)).json(); return j.message || ''; } catch { return ''; }
+    },
     kvGet: k => env.BOT_KV ? env.BOT_KV.get(k) : null,
     kvPut: (k, v, ttl) => env.BOT_KV ? env.BOT_KV.put(k, v, ttl ? { expirationTtl: ttl } : undefined) : null,
   };
@@ -255,7 +259,8 @@ async function handleComment(ctx, v) {
   if (await ctx.seen(id)) return;                                 // כבר טיפלנו
 
   const isReplyInThread = parentId && parentId !== postId;
-  const d = await decide(ctx, { message, fromName: from.name, isReplyInThread });
+  const noCity = isBareCity(message, ctx.stores) && NOT_SHOPPERS.test(await ctx.postText(postId));
+  const d = await decide(ctx, { message, fromName: from.name, isReplyInThread, noCity });
   const short = message.replace(/\s+/g, ' ').slice(0, 90);
 
   if (d.action === 'ignore') return;
@@ -360,7 +365,8 @@ async function handleMessage(ctx, ev, platform, ownId) {
   const short = text.replace(/\s+/g, ' ').slice(0, 90);
   if (await ctx.kvGet('human:' + userId)) { await ctx.log(`💬 ${where}: "${short}" – נציג כבר בשיחה, הבוט לא עונה`); return; }
   const lastKey = 'dmlast:' + userId;
-  const d = await decide(ctx, { message: text, fromName: '', isReplyInThread: !!(await ctx.kvGet(lastKey)) });
+  if (LEAD_DM.test(text)) await ctx.kvPut('lead:' + userId, '1', 12 * 3600);   // מועמד לעבודה / עסק – שם עיר ממנו הוא לא שאלה איפה קונים
+  const d = await decide(ctx, { message: text, fromName: '', isReplyInThread: !!(await ctx.kvGet(lastKey)), noCity: !!(await ctx.kvGet('lead:' + userId)) });
   if (d.action === 'ignore') { await ctx.log(`💬 ${where}: "${short}" – לא עונה (${d.why || 'לא שאלה על חנויות/מחמאה'})`); return; }
   if (d.action === 'stores') {
     await ctx.log(`📍 ${where} – "איפה קונים": "${short}"`);
@@ -390,9 +396,9 @@ function isOwn(env, from) {
   return (from.id && (from.id === env.PAGE_ID || OWN_IDS.includes(from.id))) || /^קובה אליהו$/.test((from.name || '').trim());
 }
 
-async function decide(ctx, { message, fromName, isReplyInThread }) {
+async function decide(ctx, { message, fromName, isReplyInThread, noCity }) {
   const stores = ctx.stores;
-  if (isWhereToBuy(message, stores) || (isReplyInThread && isCityOnlyReply(message, stores))) {
+  if (isWhereToBuy(message, stores) || (isReplyInThread && isCityOnlyReply(message, stores)) || (!noCity && isBareCity(message, stores))) {
     const r = buildStoresReply(message, fromName, stores);
     if (quickSentiment(message) === 'positive') r.publicReply = r.publicReply.replace(/^היי[^!]*! /, m => m + 'תודה רבה ❤️ ');
     return { action: 'stores', ...r };
@@ -511,7 +517,9 @@ async function backfill(env, request, p) {
           if (!c.message || !c.message.trim()) continue;
           if (isOwn(env, c.from)) continue;                          // תגובה של הדף עצמו
           if ((c.comments && c.comments.data || []).some(r => isOwn(env, r.from))) { out.skipped++; continue; } // כבר ענינו
-          const d = await decide(ctx, { message: c.message, fromName: c.from && c.from.name, isReplyInThread: false });
+          let noCity = false;
+          if (isBareCity(c.message, stores)) { if (post.text === undefined) { budget--; post.text = await ctx.postText(post.id); } noCity = NOT_SHOPPERS.test(post.text); }
+          const d = await decide(ctx, { message: c.message, fromName: c.from && c.from.name, isReplyInThread: false, noCity });
           if (d.action === 'ignore') continue;
           if (d.action === 'complaint' && await ctx.seen(c.id)) { out.skipped++; continue; }
           const ageDays = (Date.now() - new Date(c.created_time).getTime()) / 86400000;
@@ -723,7 +731,8 @@ const BUY = '(קונים|קונה|לקנות|אקנה|רוכשים|לרכוש|א
 const INTENT_PATTERNS = [
   new RegExp(`${WHERE}.{0,40}${BUY}`),
   new RegExp(`${BUY}.{0,25}${WHERE}`),
-  /נקודות? מכירה|נקודת מכירה|רשימת (חנויות|סניפים|נקודות)/,
+  /נקודות? מכירה|נקודת מכירה|(רשימת|רשמת|רשימה של) ה?(חנויות|סניפים|סנפים|נקודות)|רשתות ה?מכירה/,
+  /^יש (את זה |אתכם |אותכם )?ב(סופר|סופרים|רשתות)( |\?|$)/,
   /(באיזה|באיזו|איזה|איזו) (סופר|רשת|חנות|אטליז|איטליז|קצב|מקום|סניף|עיר)/,
   /(מוכרים|נמכר|יש (את זה|אותו|אותם|לכם)|משיגים|מגיע|מגיעים|משלוח(ים)?) (ב|ל|גם ב|גם ל)\S{2,}/,
   /איך (אפשר )?(להזמין|מזמינים|לקנות|להשיג)/,
@@ -766,14 +775,15 @@ const CITY_TO_REGION = {
   'מודיעין עילית': 'ירושלים והסביבה', 'קריית ספר': 'ירושלים והסביבה', 'גוש עציון': 'יהודה ושומרון', 'אלון שבות': 'יהודה ושומרון',
   'בית אל': 'יהודה ושומרון', 'עפרה': 'יהודה ושומרון', 'שילה': 'יהודה ושומרון', 'קרני שומרון': 'יהודה ושומרון', 'עמנואל': 'יהודה ושומרון', 'קדומים': 'יהודה ושומרון', 'הר ברכה': 'יהודה ושומרון',
   'זכרון יעקב': 'צפון', 'זכרון': 'צפון', 'בנימינה': 'צפון', 'קיסריה': 'צפון', 'קריות': 'צפון', 'קריית אתא': 'צפון', 'קרית ביאליק': 'צפון', 'קריית מוצקין': 'צפון', 'טירת כרמל': 'צפון',
-  'נהריה': 'צפון', 'עכו': 'צפון', 'כרמיאל': 'צפון', 'טבריה': 'צפון', 'צפת': 'צפון', 'יקנעם': 'צפון', 'נצרת עילית': 'צפון', 'נוף הגליל': 'צפון', 'קריית שמונה': 'צפון', 'מגדל העמק': 'צפון',
+  'קרית ים': 'צפון', 'נהריה': 'צפון', 'עכו': 'צפון', 'כרמיאל': 'צפון', 'טבריה': 'צפון', 'צפת': 'צפון', 'יקנעם': 'צפון', 'נצרת עילית': 'צפון', 'נוף הגליל': 'צפון', 'קריית שמונה': 'צפון', 'מגדל העמק': 'צפון',
 };
 
+const cityKey = t => norm(t).replace(/קריית/g, 'קרית').replace(/נהרייה/g, 'נהריה');
 function findCity(text, stores) {
-  const t = ' ' + norm(text) + ' ';
+  const t = ' ' + cityKey(text) + ' ';
   const cand = [];
-  for (const c of new Set(stores.map(s => s.city))) for (const a of (CITY_ALIASES[c] || [c])) cand.push({ alias: norm(a), city: c, hasStores: true });
-  for (const [c, r] of Object.entries(CITY_TO_REGION)) cand.push({ alias: norm(c), city: c, region: r, hasStores: false });
+  for (const c of new Set(stores.map(s => s.city))) for (const a of (CITY_ALIASES[c] || [c])) cand.push({ alias: cityKey(a), city: c, hasStores: true });
+  for (const [c, r] of Object.entries(CITY_TO_REGION)) cand.push({ alias: cityKey(c), city: c, region: r, hasStores: false });
   cand.sort((a, b) => b.alias.length - a.alias.length);
   return cand.find(c => c.alias.length >= 2 && t.includes(c.alias)) || null;
 }
@@ -789,6 +799,20 @@ function isWhereToBuy(text, stores) {
   return t.length < 60 && /(מוכרים|מוכר|נמכר|נמכרים|יש לכם|יש\?|יש$|משיגים|אפשר להשיג|אפשר לקנות|קונים|מגיעים|מגיע)/.test(t) && !!findCity(t, stores);
 }
 
+// תגובה ראשונה שהיא רק שם עיר ("נהריה", "אני מבת ים") – בלי שום תוכן נוסף
+const CITY_FILLER = /^(אני|אנחנו|גר|גרה|גרים|מאזור|מאיזור|באזור|באיזור|אזור|איזור|העיר|מהעיר|בעיר|היי|שלום|בבקשה|תודה|ב|מ|ל|ו|ה)$/;
+const NAME_CITIES = ['שילה', 'עפרה', 'גילה'];                       // גם שמות פרטיים – לא עונים בלי הקשר
+function isBareCity(text, stores) {
+  let t = norm(text).replace(/[^א-תa-z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || t.length > 40 || NAME_CITIES.includes(t)) return false;
+  let found = false;
+  for (let i = 0; i < 3; i++) { const c = findCity(t, stores); if (!c || !cityKey(t).includes(c.alias)) break; found = true; t = cityKey(t).replace(c.alias, ' ').trim(); }
+  return found && t.split(/\s+/).filter(Boolean).every(w => CITY_FILLER.test(w));
+}
+// פוסט דרושים / פוסט לבעלי עסקים – שם עיר שם הוא לא שאלה איפה קונים
+const NOT_SHOPPERS = /(דרוש|סוכן שטח|סוכני שטח|משרה|קורות חיים|אנשי מכירות|בעלי קצבי|השאירו פרטים)/;
+const LEAD_DM = /(0\d{1,2}-?\d{3}-?\d{4}|עבודה|משרה|משרת|ני?סיון|סוכן|מילאתי את הטופס|לעסק)/;
+
 function isCityOnlyReply(text, stores) {
   const t = norm(text).replace(/[?!.,]/g, '');
   if (t.length > 30) return false;
@@ -802,6 +826,15 @@ const lineWithCity = s => `• ${s.name} – ${s.address ? s.address + ', ' : ''
 const uniqByAddress = list => { const seen = new Set(); return list.filter(s => { if (!s.address) return true; const k = s.city + '|' + s.address; if (seen.has(k)) return false; seen.add(k); return true; }); };
 const HOODS = ['הר חומה', 'גילה', 'רמות', 'פסגת זאב', 'קרית מנחם', 'קריית מנחם', 'בית וגן', 'עין כרם', 'גבעת זאב', 'רמת אשכול', 'קריית יובל', 'קרית יובל', 'תלפיות', 'נווה יעקב', 'ניות', 'מחנה יהודה', 'הר טוב', 'קניון עופר', 'קניון עזריאלי'];
 
+// לעיר בלי נקודת מכירה – הערים הקרובות ביותר קודם, ולא לפי סדר הקובץ
+const NEAR = {};
+for (const c of ['נהריה', 'עכו', 'כרמיאל', 'קריות', 'קריית אתא', 'קרית ביאליק', 'קריית מוצקין', 'קרית ים', 'טירת כרמל']) NEAR[c] = ['חיפה', 'נשר'];
+for (const c of ['טבריה', 'צפת', 'קריית שמונה']) NEAR[c] = ['ראש פינה'];
+for (const c of ['מגדל העמק', 'נצרת עילית', 'נוף הגליל', 'יקנעם']) NEAR[c] = ['עפולה'];
+for (const c of ['זכרון יעקב', 'זכרון', 'בנימינה', 'קיסריה']) NEAR[c] = ['פרדס חנה-כרכור', 'חדרה'];
+for (const c of ['ערד', 'ירוחם']) NEAR[c] = ['דימונה', 'באר שבע'];
+const CALL_FIRST = 'כדאי להתקשר לחנות לפני שמגיעים, לוודא שיש במלאי 📞';
+
 function buildStoresReply(message, fromName, stores) {
   const first = (fromName || '').split(' ')[0];
   const hi = first ? `היי ${first}! ` : 'היי! ';
@@ -814,23 +847,26 @@ function buildStoresReply(message, fromName, stores) {
     const more = list.length > MAX_PUBLIC ? `\nועוד ${list.length - MAX_PUBLIC} מקומות – שלחנו לך את כולם בהודעה פרטית 📩` : '';
     return {
       kind: 'עיר', city: city.city,
-      publicReply: `${hi}ב${city.city} אפשר למצוא אותנו כאן 👇\n${list.slice(0, MAX_PUBLIC).map(line).join('\n')}${more}\n\nכל נקודות המכירה + ניווט: ${STORES_PAGE}`,
+      publicReply: `${hi}ב${city.city} אפשר למצוא אותנו כאן 👇\n${list.slice(0, MAX_PUBLIC).map(line).join('\n')}${more}\n${CALL_FIRST}\n\nכל נקודות המכירה + ניווט: ${STORES_PAGE}`,
       privateReply: `${hi}הנה כל נקודות המכירה של קובה אליהו ב${city.city}:\n${list.map(line).join('\n')}\n\nלרשימה המלאה עם ניווט: ${STORES_PAGE}\nבתיאבון! 😋`,
     };
   }
   if (city && !city.hasStores) {
-    const list = uniqByAddress(stores.filter(s => s.region === city.region));
+    const near = NEAR[city.city] || [];
+    const close = near.flatMap(c => stores.filter(s => s.city === c));
+    const list = uniqByAddress(close.length ? close : stores.filter(s => s.region === city.region));
+    const area = close.length ? 'הכי קרוב אליכם' : `באזור ${city.region}`;
     if (list.length) return {
       kind: 'אזור', city: city.city,
-      publicReply: `${hi}ב${city.city} עצמה עוד אין לנו נקודת מכירה, אבל באזור ${city.region} תמצאו אותנו כאן 👇\n${list.slice(0, MAX_PUBLIC).map(lineWithCity).join('\n')}\n\nכל נקודות המכירה: ${STORES_PAGE}`,
-      privateReply: `${hi}נקודות המכירה של קובה אליהו באזור ${city.region}:\n${list.slice(0, 25).map(lineWithCity).join('\n')}${list.length > 25 ? '\n...' : ''}\n\nהרשימה המלאה עם ניווט: ${STORES_PAGE}`,
+      publicReply: `${hi}ב${city.city} עצמה עוד אין לנו נקודת מכירה, אבל ${area} תמצאו אותנו כאן 👇\n${list.slice(0, MAX_PUBLIC).map(lineWithCity).join('\n')}\n${CALL_FIRST}\n\nכל נקודות המכירה: ${STORES_PAGE}`,
+      privateReply: `${hi}נקודות המכירה של קובה אליהו ${area}:\n${list.slice(0, 25).map(lineWithCity).join('\n')}${list.length > 25 ? '\n...' : ''}\n\nהרשימה המלאה עם ניווט: ${STORES_PAGE}`,
     };
   }
   const byRegion = {};
   for (const s of stores) (byRegion[s.region] ||= new Set()).add(s.city);
   return {
     kind: 'כללי',
-    publicReply: `${hi}הקובה שלנו נמכרת ביותר מ-${Math.floor(stores.length / 10) * 10} נקודות מכירה בכל הארץ 🙌\nכתבו לנו כאן מאיזו עיר אתם ונגיד לכם איפה הכי קרוב 👇\nאו חפשו בעצמכם: ${STORES_PAGE}`,
+    publicReply: `${hi}הקובה שלנו נמכרת בחנויות בכל הארץ 🙌\nכתבו לנו כאן מאיזו עיר אתם ונגיד לכם איפה הכי קרוב 👇\nאו חפשו בעצמכם: ${STORES_PAGE}`,
     privateReply: `${hi}תודה שפנית לקובה אליהו 😊\nאנחנו נמכרים בערים האלה:\n${Object.entries(byRegion).map(([r, cs]) => `📍 ${r}: ${[...cs].join(', ')}`).join('\n')}\n\nאת כל הכתובות עם ניווט תמצאו כאן: ${STORES_PAGE}`.slice(0, 1990),
   };
 }
@@ -839,7 +875,7 @@ function buildStoresReply(message, fromName, stores) {
    מחמאות ותלונות
 --------------------------------------------------------------------- */
 const POSITIVE = /((^|\s)אש($|\s|[!.,])|אין על|אין כמו|אין כמוכם|אין דברים כאלה|אין מילים|מטורף|מטורפת|מטורפים|פיצוץ|תותחים|תותח|מלכה|מלך|גדולים|ענק|הכי שווה|מעולה|מעולות|נהדר|נפלא|נפלאה|מדהימים|מושלמים|ממכר|ממכרת|חובה לנסות|שווה כל שקל|לייק|👍|💛|🫶|😻|טעים|טעימה|טעימות|מעולה|מעולים|מושלם|מושלמת|מדהים|מדהימה|אלופים|אלוף|אלופה|הכי טוב|הכי טעים|ממליץ|ממליצה|ממליצים|שווה|אהבנו|אוהבים|אוהבת|אוהב|כיף|וואו|ואו|פצצה|חלום|גאונים|כל הכבוד|יישר כח|ישר כח|תודה|בתיאבון|נהנינו|כמו של סבתא|כמו של אמא|טעם של בית|קבועים|מכורים|מכורה|מכור|כל שבוע|נשאר כלום|גמרו הכל|נעלם|יאמי|yummy|😍|🤤|❤|♥|💯|👏|🔥|😋|👌|🥰|💪)/;
-const NEGATIVE = /(לא טעים|לא היה טעים|לא ממליץ|לא ממליצה|לא שווה|מאכזב|אכזבה|התאכזב|גרוע|מגעיל|דוחה|התפרק|התפרקו|יקר מדי|יקר מאוד|מחיר מטורף|חבל שקניתי|תלונה|ריקול|הורעל|הרעלה|קלקול|מקולקל|פג תוקף|שרוף|חסר בשר|בלי בשר|רק בצק|לא הגיע|לא עונים|גועל|זוועה|בושה|רמאות|👎|🤮|😡|😠)/;
+const NEGATIVE = /(לא (היה|היתה|הייתה|היו|יצא) (לי |לנו )?טעי|מאוכזב|לא טעים|לא היה טעים|לא ממליץ|לא ממליצה|לא שווה|מאכזב|אכזבה|התאכזב|גרוע|מגעיל|דוחה|התפרק|התפרקו|יקר מדי|יקר מאוד|מחיר מטורף|חבל שקניתי|תלונה|ריקול|הורעל|הרעלה|קלקול|מקולקל|פג תוקף|שרוף|חסר בשר|בלי בשר|רק בצק|לא הגיע|לא עונים|גועל|זוועה|בושה|רמאות|👎|🤮|😡|😠)/;
 const NOT_NEGATIVE = /(לא מאכזב|לא היה מאכזב|בכלל לא גרוע|לא גרוע בכלל|לא מתפרק|לא התפרק|לא התפרקו|לא יקר|בכלל לא יקר|אף פעם לא מאכזב|מעולם לא התאכזב|לא חבל)/g;
 const MEMORIAL = /((^|\s)זל($|\s|[,.!])|זכרונה|זכרונו|זכרה|זכרו לברכה|עליה השלום|עליו השלום|נפטר|נפטרה|הלכה לעולמה|כבר לא איתנו|מתגעגע|מתגעגעת|געגוע|לא תדעו עוד צער|לא תדעי עוד צער|לא תדע עוד צער|תנחומים|משתתפ|ברוך דיין|בדין האמת|💔)/;
 const BLESSING = /(בריאות|בריא|אריכות ימים|רפואה שלמה|רפואה|החלמה|תרגישי טוב|תרגיש טוב|עד 120|עד מאה ועשרים|ישמור|שומר עליך|שמירה|ברכה והצלחה|אמן|בעזרת השם|בעזה|שהשם|שהקב|יברך|מזל טוב)/;
@@ -853,7 +889,7 @@ function quickSentiment(text) {
   const t = norm(text).replace(NOT_NEGATIVE, ' ');
   if (!t.trim()) return 'other';
   const isQ = QUESTION.test(t) || QUESTION.test(text || '');
-  if (NEGATIVE.test(t) || SOFT_NEGATIVE.test(t)) return isQ && !/(לא טעים|מאכזב|התאכזב|גרוע|מלוח|תלונה)/.test(t) ? 'question' : 'negative';
+  if (NEGATIVE.test(t) || SOFT_NEGATIVE.test(t)) return isQ && !/(לא טעים|לא (היה|היתה|הייתה|היו|יצא) (לי |לנו )?טעי|מאכזב|מאוכזב|התאכזב|גרוע|מלוח|תלונה)/.test(t) ? 'question' : 'negative';
   if (isQ || PRICE.test(t)) return 'question';                     // שאלות ומחירים – משאירים לצוות
   if (POSITIVE.test(t) || POSITIVE.test(text || '')) return 'positive';
   if (MEMORIAL.test(t) && /סבתא|אמא|אימא|הזכיר|מזכיר|טעם/.test(t)) return 'positive';
