@@ -3,7 +3,7 @@
    כתובת: https://kubeeliyahu.com/webhook
 
    מה הוא עושה עם כל תגובה חדשה בדף הפייסבוק:
-   • "איפה קונים?"  → עונה עם החנויות בעיר (מתוך stores.csv של האתר) + שולח את כולן בהודעה פרטית
+   • "איפה קונים?"  → עונה פעם אחת עם החנויות בעיר (מתוך stores.csv של האתר)
    • מחמאה          → לייק + "תודה רבה" קצר
    • תלונה          → לא עונה, שולח מייל עם קובץ CSV, ואז מסתיר את התגובה
    • כל השאר        → לא נוגע
@@ -112,7 +112,8 @@ export async function onRequestGet({ request, env: rawEnv }) {
       const stores = await getStores(env, request);
       const ctx = makeCtx(env, stores);
       const decision = await decide(ctx, { message: msg, fromName: p.get('name') || 'דנה כהן', isReplyInThread: false });
-      return json({ message: msg, stores: stores.length, decision });
+      const faq = dmFaq(msg);
+      return json({ message: msg, stores: stores.length, decision, dmReply: decision.action === 'stores' ? dmStores(decision) : faq ? faq.reply : null });
     }
     const log = (await kvGetJson(env, 'log')) || [];
     const stores = await getStores(env, request);
@@ -269,7 +270,6 @@ async function handleComment(ctx, v) {
   if (d.action === 'stores') {
     await ctx.log(`📍 שאלת "איפה קונים" מ${from.name || 'גולש'} [${d.kind}${d.city ? ': ' + d.city : ''}] "${short}"`);
     try { await ctx.replyPublic(id, d.publicReply); } catch (e) { await ctx.log(`   ⚠️ התגובה הציבורית נכשלה: ${e.message}`); }
-    try { await ctx.replyPrivate(id, d.privateReply); } catch (e) { await ctx.log(`   ⚠️ ההודעה הפרטית נכשלה: ${e.message}`); }
     return;
   }
 
@@ -314,7 +314,6 @@ async function handleIgComment(ctx, v, igId) {
   if (d.action === 'stores') {
     await ctx.log(`📍 אינסטגרם – "איפה קונים" מ${who} "${short}"`);
     try { await ctx.igReply(target, igShort(d.publicReply)); } catch (e) { await ctx.log(`   ⚠️ התגובה באינסטגרם נכשלה: ${e.message}`); }
-    try { await ctx.replyPrivate(id, cutLines(d.privateReply, 950, `\n...ועוד – הרשימה המלאה עם ניווט: ${STORES_PAGE}`)); } catch (e) { await ctx.log(`   ⚠️ ההודעה הפרטית באינסטגרם נכשלה: ${e.message}`); }
     return;
   }
   if (d.action === 'thanks') {
@@ -341,19 +340,55 @@ function cutLines(text, max, tail) {
 }
 // באינסטגרם קישורים בתגובה לא לחיצים – תשובה קצרה, הרשימה המלאה נשלחת בהודעה פרטית
 function igShort(text) {
-  return text.replace(/\n\nכל נקודות המכירה[^\n]*$/, '\nכל נקודות המכירה – בקישור בביו 🔗').replace(/שלחנו לך את כולם בהודעה פרטית/, 'שלחנו לך את כולם בדיירקט');
+  return text.replace(/\n\nכל נקודות המכירה[^\n]*$/, '\nכל נקודות המכירה – בקישור בביו 🔗');
 }
 
 /* ---------------------------------------------------------------------
    הודעות לאינבוקס – מסנג'ר ואינסטגרם דיירקט
    אם מישהו מהצוות כתב בשיחה ב-12 השעות האחרונות – הבוט שותק.
 --------------------------------------------------------------------- */
+// תשובות אוטומטיות של מטא (ברכה של מודעה, אישור טופס וכו') – הן לא "נציג שנכנס לשיחה"
+const AUTO_GREETING = /(איך נוכל לעזור|כיצד נוכל לעזור)/;
+const AUTO_ANSWER = /(תודה שפנית אלינו|קיבלנו את פרטיך|לרשימת רשתות הרכישה|אפשר למצוא בקצביות|אנחנו לא נמצאים)/;
+const MEM = new Map();                                              // זיכרון קצר, בנוסף ל-KV
+const memSet = (k, sec) => { if (MEM.size > 2000) MEM.clear(); MEM.set(k, Date.now() + sec * 1000); };
+const memHas = k => (MEM.get(k) || 0) > Date.now();
+async function flag(ctx, k, sec) { memSet(k, sec); try { await ctx.kvPut(k, '1', Math.max(60, sec)); } catch { /* מגבלת קצב של KV */ } }
+const flagged = async (ctx, k) => memHas(k) || !!(await ctx.kvGet(k));
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+
+// שאלות נפוצות בהודעות פרטיות. התשובות לפי עמוד השאלות הנפוצות באתר.
+// מחירים, אלרגנים ומשלוחים – לא עונים אוטומטית, משאירים לצוות.
+const VEGGIE = /(צמחוני|טבעוני|בלי בשר|ללא בשר)/;
+const DM_FAQ = [
+  { key: 'צמחוני', re: VEGGIE, reply: 'היי! כל המוצרים שלנו עם בשר, ואין לנו קובה צמחונית.' },
+  { key: 'בישול', re: /(איך|כיצד) (מבשלים|מכינים|מטגנים|לבשל|להכין|לטגן)|כמה זמן (מבשלים|לבשל|בישול)|(צריך|צריכה) להפשיר|הוראות (הכנה|בישול)/,
+    reply: 'היי! מכינים ישר מהאריזה, בלי להפשיר 🍲\n• קובה למרק: כ-8 דקות במרק רותח\n• קובה אורז: כ-25 דקות\n• קובה נבולסיה, סיגרים וארנצ׳יני: מטגנים בשמן חם עד השחמה\nמתכונים: https://kubeeliyahu.com/recipes.html' },
+  { key: 'כשרות', re: /(כשרות|כשר|הכשר|בדץ|מהדרין|השגחה)/, reply: 'היי! כל המוצרים כשרים בשריים למהדרין, בהשגחת בד״ץ ״יורה דעה״ בפיקוח הרב שלמה מחפוד.' },
+  { key: 'עסק', re: /(להכניס לעסק|יש לי (עסק|חנות|מסעדה|קייטרינג|קצביה|קצבייה|אטליז|מכולת|סופר)|לקוחות? עסקי|מחירון לעסק|הצעת מחיר|איך מזמינים לעסק)/,
+    reply: 'שלום, תודה שפנית אלינו, נחזור בהקדם.\nאפשר גם לכתוב לנו בוואטסאפ: https://wa.me/972509766643' },
+  { key: 'שעות', re: /(שעות (הפעילות|פעילות|הפתיחה|פתיחה)|מתי (אתם )?פתוחים)/, reply: 'היי! המשרד שלנו פעיל בין 8:00 ל-16:00. את המוצרים קונים בחנויות ברחבי הארץ. מאיזו עיר אתם?' },
+  { key: 'צאט', re: /מישהו זמין/, reply: 'שלום 🙂 כתבו לנו במה אפשר לעזור, ונחזור אליכם בהקדם.' },
+];
+function dmFaq(text) {
+  const t = norm(text);
+  if (t.length > 120 || PRICE.test(t) && !/הצעת מחיר|מחירון לעסק/.test(t) || quickSentiment(text) === 'negative') return null;
+  return DM_FAQ.find(f => f.re.test(t)) || null;
+}
+
+// תשובת חנויות בהודעה פרטית: הודעה אחת קצרה
+const dmStores = d => d.publicReply.replace('כתבו לנו כאן', 'כתבו לנו');
+
 async function handleMessage(ctx, ev, platform, ownId) {
   const m = ev.message;
   if (!m || !ev.sender) return;
   const where = platform === 'ig' ? 'אינסטגרם' : 'מסנג׳ר';
   if (m.is_echo) {                                                  // הודעה שיצאה מהעמוד
-    if (String(m.app_id || '') !== APP_ID && ev.recipient) await ctx.kvPut('human:' + ev.recipient.id, '1', 12 * 3600);
+    if (String(m.app_id || '') === APP_ID || !ev.recipient) return;
+    const to = ev.recipient.id, out = m.text || '';
+    if (AUTO_GREETING.test(out)) return;
+    if (AUTO_ANSWER.test(out) || await flagged(ctx, 'dmin:' + to)) { await flag(ctx, 'autoans:' + to, 60); return; }   // תשובה אוטומטית של מטא
+    await flag(ctx, 'human:' + to, 12 * 3600);
     return;
   }
   const userId = ev.sender.id;
@@ -362,19 +397,45 @@ async function handleMessage(ctx, ev, platform, ownId) {
   if (!text || !m.mid) return;
   if (await ctx.seen(m.mid)) return;
   await ctx.markSeen(m.mid);
+  memSet('dmin:' + userId, 15);                                    // תשובה שיוצאת תוך 15 שניות היא אוטומטית
   const short = text.replace(/\s+/g, ' ').slice(0, 90);
-  if (await ctx.kvGet('human:' + userId)) { await ctx.log(`💬 ${where}: "${short}" – נציג כבר בשיחה, הבוט לא עונה`); return; }
+  if (await flagged(ctx, 'human:' + userId)) { await ctx.log(`💬 ${where}: "${short}" – נציג כבר בשיחה, הבוט לא עונה`); return; }
   const lastKey = 'dmlast:' + userId;
+  const isForm = /מילאתי את הטופס/.test(text);
   if (LEAD_DM.test(text)) await ctx.kvPut('lead:' + userId, '1', 12 * 3600);   // מועמד לעבודה / עסק – שם עיר ממנו הוא לא שאלה איפה קונים
+  if (isForm) { await ctx.kvPut('form:' + userId, '1', 12 * 3600); await ctx.log(`💬 ${where}: "${short}" – טופס עסקי, מטא כבר שולחת אישור`); return; }
+  // תשובה אחת לכל שאלה: אותה שאלה פעמיים תוך 10 דקות, או שמטא כבר ענתה – לא עונים שוב
+  const once = async (key, waitForMeta) => {
+    const k = `dmonce:${userId}:${key}`;
+    const dup = memHas(k); memSet(k, 600);
+    if (dup || !!(await ctx.kvGet(k))) { await ctx.log(`💬 ${where}: "${short}" – כבר נענה, לא עונים שוב`); return false; }
+    await flag(ctx, k, 600);
+    if (waitForMeta) {
+      await wait(ctx.env.META_WAIT_MS ?? 6000);
+      if (await flagged(ctx, 'autoans:' + userId)) { await ctx.log(`💬 ${where}: "${short}" – מטא כבר ענתה, הבוט לא מוסיף`); return false; }
+    }
+    return true;
+  };
+  const faq = dmFaq(text);
   const d = await decide(ctx, { message: text, fromName: '', isReplyInThread: !!(await ctx.kvGet(lastKey)), noCity: !!(await ctx.kvGet('lead:' + userId)) });
-  if (d.action === 'ignore') { await ctx.log(`💬 ${where}: "${short}" – לא עונה (${d.why || 'לא שאלה על חנויות/מחמאה'})`); return; }
+  if (faq && faq.key === 'עסק' && await ctx.kvGet('form:' + userId)) { await ctx.log(`💬 ${where}: "${short}" – כבר השאיר טופס עסקי, מטא אישרה`); return; }
+  if (faq && d.action !== 'stores') {
+    if (!(await once(faq.key, true))) return;
+    await ctx.log(`❓ ${where} – ${faq.key}: "${short}"`);
+    if (faq.key === 'שעות') await ctx.kvPut(lastKey, '1', 2 * 3600);
+    try { await ctx.sendDm(userId, faq.reply); } catch (e) { await ctx.log(`   ⚠️ שליחת ההודעה נכשלה: ${e.message}`); }
+    return;
+  }
+  if (d.action === 'ignore') { await ctx.log(`💬 ${where}: "${short}" – לא עונה (${d.why || 'נשאר לצוות'})`); return; }
   if (d.action === 'stores') {
-    await ctx.log(`📍 ${where} – "איפה קונים": "${short}"`);
     await ctx.kvPut(lastKey, '1', 2 * 3600);
-    try { await ctx.sendDm(userId, d.kind === 'כללי' ? d.publicReply.replace('כתבו לנו כאן', 'כתבו לנו') : d.privateReply); } catch (e) { await ctx.log(`   ⚠️ שליחת ההודעה נכשלה: ${e.message}`); }
+    if (!(await once('חנויות:' + (d.city || 'כללי'), d.kind === 'כללי'))) return;
+    await ctx.log(`📍 ${where} – "איפה קונים"${d.city ? ' [' + d.city + ']' : ''}: "${short}"`);
+    try { await ctx.sendDm(userId, dmStores(d)); } catch (e) { await ctx.log(`   ⚠️ שליחת ההודעה נכשלה: ${e.message}`); }
     return;
   }
   if (d.action === 'thanks') {
+    if (!(await once('תודה', false))) return;
     await ctx.log(`💛 ${where} – מחמאה: "${short}" → "${d.reply}"`);
     try { await ctx.sendDm(userId, d.reply); } catch (e) { await ctx.log(`   ⚠️ שליחת ההודעה נכשלה: ${e.message}`); }
     return;
@@ -785,13 +846,17 @@ function findCity(text, stores) {
   for (const c of new Set(stores.map(s => s.city))) for (const a of (CITY_ALIASES[c] || [c])) cand.push({ alias: cityKey(a), city: c, hasStores: true });
   for (const [c, r] of Object.entries(CITY_TO_REGION)) cand.push({ alias: cityKey(c), city: c, region: r, hasStores: false });
   cand.sort((a, b) => b.alias.length - a.alias.length);
-  return cand.find(c => c.alias.length >= 2 && t.includes(c.alias)) || null;
+  // רק מילה שלמה (עם אותיות שימוש: בחיפה, מערד) – שלא יזהה "יפו" בתוך "איפו"
+  const edge = a => new RegExp(`(^|[^א-תa-z0-9])[ובלמהשכ]{0,3}${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![א-תa-z0-9])`);
+  return cand.find(c => c.alias.length >= 2 && t.includes(c.alias) && edge(c.alias).test(t)) || null;
 }
 
 function isWhereToBuy(text, stores) {
   const t = norm(text);
   if (!t) return false;
+  if (VEGGIE.test(t)) return false;
   if (INTENT_PATTERNS.some(p => p.test(t))) return true;
+  if (t.length < 80 && /(יש חנות|יש סניף|משווקים|מעונינת לרכוש|מעונין לרכוש|מעוניינת לרכוש|מעוניין לרכוש|רוצה לקנות|רוצה לרכוש)/.test(t) && findCity(t, stores)) return true;
   if (t.length < 80 && new RegExp(WHERE).test(t) && findCity(t, stores)) return true;
   if (/(המקום הכי קרוב|אם יש באזור|אם יש באיזור|יש באזור|יש באיזור)/.test(t)) return true;
   if (t.length < 40 && /^(יש|יש גם|גם|ו?מה עם|מגיע|מגיעים|נמכר|מוכרים)\s?(ב|ל)/.test(t) && !!findCity(t, stores)) return true;
@@ -844,7 +909,7 @@ function buildStoresReply(message, fromName, stores) {
     let list = uniqByAddress(stores.filter(s => s.city === city.city));
     const tn = norm(message), hood = HOODS.find(h => tn.includes(norm(h)));
     if (hood) list = [...list.filter(s => norm(s.address).includes(norm(hood))), ...list.filter(s => !norm(s.address).includes(norm(hood)))];
-    const more = list.length > MAX_PUBLIC ? `\nועוד ${list.length - MAX_PUBLIC} מקומות – שלחנו לך את כולם בהודעה פרטית 📩` : '';
+    const more = list.length > MAX_PUBLIC ? '\nועוד מקומות ברשימה המלאה' : '';
     return {
       kind: 'עיר', city: city.city,
       publicReply: `${hi}ב${city.city} אפשר למצוא אותנו כאן 👇\n${list.slice(0, MAX_PUBLIC).map(line).join('\n')}${more}\n${CALL_FIRST}\n\nכל נקודות המכירה + ניווט: ${STORES_PAGE}`,
